@@ -154,9 +154,15 @@ public final class SettingsActivity extends Activity {
         }
         // A panel faster than 60 Hz can be held down: the rows are useless on one that is not.
         int panelHz = FrameRate.panelHz(this);
-        if (panelHz > 60) {
+        boolean phone = Device.current(this) == Device.PHONE;
+        if (panelHz > 60 || phone) {
             LinearLayout display = group(getString(R.string.settings_display));
-            row(display, getString(R.string.settings_frame_rate), frameRateDetail(panelHz), v -> pickFrameRate(panelHz));
+            if (panelHz > 60)
+                row(display, getString(R.string.settings_frame_rate), frameRateDetail(panelHz), v -> pickFrameRate(panelHz));
+            if (phone) {
+                row(display, getString(R.string.settings_gpu_driver), gpuDriverDetail(), null);
+                row(display, getString(R.string.settings_camera_gpu), cameraGpuDetail(), v -> pickCameraGpu());
+            }
         }
         g = group(null);
         row(g, getString(R.string.settings_feedback), getString(R.string.settings_feedback_detail), v -> feedback());
@@ -170,16 +176,20 @@ public final class SettingsActivity extends Activity {
     /** The frame rate row's second line: the cap, or the panel's fastest under "Automatic". */
     private String frameRateDetail(int panelHz) {
         int cap = FrameRate.cap(this);
-        return cap == FrameRate.AUTO
+        String detail = cap == FrameRate.AUTO
                 ? getString(R.string.settings_frame_rate_auto, panelHz)
                 : getString(R.string.settings_frame_rate_hz, cap);
+        if (Kernel.started() && FrameRate.restartNeeded(this))
+            detail += " · " + getString(R.string.settings_frame_rate_restart_needed);
+        return detail;
     }
 
     /**
-     * The rates this panel offers at the size it is in now, and "Automatic" for its fastest.
-     * A choice holds iOS's own rate down too (FrameRate, PanelView.onRefreshRate) and takes
-     * effect on this window at once; the running system keeps its frame until iOS reports a
-     * rate again, which it does at the next start.
+     * The rates this panel really offers at the size it is in now, and "Panel's fastest" for
+     * its fastest. A choice holds iOS's own rate down too (FrameRate, PanelView.onRefreshRate)
+     * and changes this window at once, but iOS takes its draw rate from ikernel at start
+     * (CA_HEARTBEAT_RATE): the running system keeps the rate it began with until it restarts,
+     * so the dialog offers that after a change.
      */
     private void pickFrameRate(int panelHz) {
         java.util.List<String> items = new java.util.ArrayList<>();
@@ -193,13 +203,59 @@ public final class SettingsActivity extends Activity {
         int now = values.indexOf(FrameRate.cap(this));
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.settings_frame_rate)
+                .setMessage(R.string.settings_frame_rate_hint)
                 .setSingleChoiceItems(items.toArray(new String[0]), Math.max(0, now), (dialog, which) -> {
                     FrameRate.setCap(this, values.get(which));
                     FrameRate.apply(getWindow(), this);
                     dialog.dismiss();
                     go(Page.MAIN);
+                    if (FrameRate.restartNeeded(this)) askRestartIos();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** iOS keeps the rate it started with: offer to start it again so the cap applies to it. */
+    private void askRestartIos() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.settings_frame_rate_restart_title)
+                .setMessage(R.string.settings_frame_rate_restart_message)
+                .setPositiveButton(R.string.settings_frame_rate_restart, (dialog, which) -> {
+                    // Ends every guest process; returning to the panel boots iOS again, and
+                    // Gpu.options gives it the rate the cap now asks for.
+                    Kernel.shutdown();
+                    finish();
+                })
+                .setNegativeButton(R.string.settings_frame_rate_later, null)
+                .show();
+    }
+
+    /** The GPU driver the last boot recorded, for the status row. */
+    private String gpuDriverDetail() {
+        String driver = Gpu.recordedDriver(this);
+        if ("turnip".equals(driver)) return getString(R.string.settings_gpu_driver_turnip);
+        if ("system".equals(driver)) return getString(R.string.settings_gpu_driver_system);
+        return getString(R.string.settings_gpu_driver_none);
+    }
+
+    /** Whether the camera daemon may use the GPU (off: the safe default). */
+    private String cameraGpuDetail() {
+        return getString(Gpu.cameraGpu(this) ? R.string.settings_camera_gpu_on : R.string.settings_camera_gpu_off);
+    }
+
+    /** The camera daemon on the GPU is a risk the user takes knowingly, and a restart applies it. */
+    private void pickCameraGpu() {
+        boolean on = Gpu.cameraGpu(this);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.settings_camera_gpu)
+                .setMessage(R.string.settings_camera_gpu_warning)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(on ? R.string.settings_camera_gpu_turn_off : R.string.settings_camera_gpu_turn_on,
+                        (dialog, which) -> {
+                            Gpu.setCameraGpu(this, !on);
+                            go(Page.MAIN);
+                            askRestartIos();
+                        })
                 .show();
     }
 

@@ -49,6 +49,23 @@ final class Gpu {
     private static final String SHIM = "libidroid_vulkan.so";
     /** Beside the root: the driver the last host that took a device had, "turnip" or "system". */
     private static final String DRIVER = "gpu-driver";
+    /** Settings' choice for the camera daemon: on the GPU where the user accepts the risk. */
+    private static final String PREFS = "gpu", CAMERA_GPU = "camera-gpu";
+
+    /** Whether `cameracaptured` may use the GPU (off by default: see {@link #options}). */
+    static boolean cameraGpu(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(CAMERA_GPU, false);
+    }
+
+    static void setCameraGpu(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(CAMERA_GPU, on).apply();
+    }
+
+    /** The driver the last boot recorded ("turnip", "system"), or null where it kept none. */
+    static String recordedDriver(Context c) {
+        java.util.List<String> lines = Kernel.lines(new File(Kernel.home(c), DRIVER));
+        return lines.isEmpty() ? null : lines.get(0);
+    }
 
     /**
      * Starts the host and returns ikernel's options for a boot that draws with it; none
@@ -339,10 +356,10 @@ final class Gpu {
         // the GPU it compiles hundreds of video pipelines (526, compute) every second, and its
         // pipeline storms overwhelm the host: the Home Screen stops taking touch (issue #370,
         // also seen on SM8550/Adreno 740). scripts/boot-gpu.sh has always kept it off the
-        // accelerator for this reason; the app now does too, whether or not the provider is
-        // installed. The Camera app may then draw its preview on the processor or not at all;
-        // a usable Home Screen comes first.
-        Collections.addAll(o, "--gpu-not", "cameracaptured");
+        // accelerator for this reason; the app does too, unless Settings' "Camera on the GPU"
+        // accepts that risk. The Camera app may then draw its preview on the processor or not
+        // at all; a usable Home Screen comes first.
+        if (!cameraGpu(c)) Collections.addAll(o, "--gpu-not", "cameracaptured");
         Collections.addAll(o, "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",
                 "--guest-env", "RB_DISABLE_GPU=1",
@@ -351,6 +368,8 @@ final class Gpu {
         // iOS draws as often as this screen refreshes at its fastest, at the size it is in.
         int hz = DeviceTuning.displayRefreshHz(c);
         if (hz > 60) Collections.addAll(o, "--refresh", String.valueOf(hz));
+        // What this boot gave iOS, so Settings can say whether a later choice needs a restart.
+        FrameRate.noteBoot(c);
         return o;
     }
 

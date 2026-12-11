@@ -32,6 +32,7 @@ final class FrameRate {
     static final int AUTO = 0;
     private static final String PREFS = "frame-rate";
     private static final String CAP = "cap";
+    private static final String BOOTED = "booted-hz";
 
     private FrameRate() { }
 
@@ -39,31 +40,80 @@ final class FrameRate {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** The cap the user chose, or {@link #AUTO}. */
+    /**
+     * The cap the user chose, or {@link #AUTO}. A rate this panel does not have (an older
+     * build offered 90 on a 60/120 Hz phone) becomes the fastest mode under it, so a choice
+     * always names a rate the screen really runs.
+     */
     static int cap(Context c) {
         int hz = prefs(c).getInt(CAP, AUTO);
-        return hz >= 60 ? hz : AUTO;
+        if (hz < 60) return AUTO;
+        Display d = display(c);
+        int panel = 0;
+        for (Display.Mode m : modes(d)) panel = Math.max(panel, Math.round(m.getRefreshRate()));
+        if (panel <= 0) return hz;  // the display cannot be read: keep what was chosen
+        if (hz >= panel) return AUTO;
+        for (Display.Mode m : modes(d)) if (Math.round(m.getRefreshRate()) == hz) return hz;
+        int under = 0;
+        for (Display.Mode m : modes(d)) {
+            int r = Math.round(m.getRefreshRate());
+            if (r < hz && r > under) under = r;
+        }
+        return under >= 60 ? under : AUTO;
     }
 
     static void setCap(Context c, int hz) {
         prefs(c).edit().putInt(CAP, hz >= 60 ? hz : AUTO).apply();
     }
 
-    /** The cap as this display can keep it: iOS's rate is never raised above it. */
-    static int clamp(Context c, int hz) {
-        int cap = cap(c);
-        return cap != AUTO && hz > cap ? cap : hz;
+    /**
+     * Records the rate this boot actually gave iOS ({@link #hz}), so Settings can say whether
+     * the cap it shows is the one the running system started with. iOS takes its draw rate
+     * from the environment at start (ikernel --refresh, CA_HEARTBEAT_RATE); a cap chosen while
+     * iOS runs cannot change that system's rate, only the screen and the window.
+     */
+    static void noteBoot(Context c) {
+        prefs(c).edit().putInt(BOOTED, hz(c)).apply();
+    }
+
+    /** Whether the running iOS began with another rate than the cap asks for now. */
+    static boolean restartNeeded(Context c) {
+        int booted = prefs(c).getInt(BOOTED, 0), now = hz(c);
+        if (now <= 0) return false;
+        // No record (a boot from before this was kept): a chosen cap cannot be in that system.
+        return booted > 0 ? booted != now : cap(c) != AUTO;
     }
 
     /**
-     * The caps this panel can be held to, fastest first, under its own fastest: 120 and 90 on
-     * a 120 Hz phone (60 Hz is the battery saver on any panel). They are caps, not modes: a
-     * display without a 90 Hz mode runs the fastest mode under it (best).
+     * The cap as this display can keep it: iOS's rate is never raised above it, and is held to
+     * the rate the panel will really run at under the cap. A cap without a mode of its own
+     * snaps to the fastest mode under it, so the window, the GPU host and iOS are told the
+     * rate the screen actually has, never one it would have to fake.
+     */
+    static int clamp(Context c, int hz) {
+        int cap = cap(c);
+        if (cap == AUTO || hz <= cap) return hz;
+        int real = hz(c);
+        return real > 0 ? real : cap;
+    }
+
+    /**
+     * The caps this display can be held to, fastest first: the rates the panel really offers
+     * at the size it is in now, under its own fastest (which is {@link #AUTO}). A 60/120 Hz
+     * phone offers 60; one with a 90 Hz mode offers 90 and 60. Never a rate the panel does not
+     * have: a choice must run at the rate its label names.
      */
     static int[] caps(Context c) {
+        Display d = display(c);
         int panel = panelHz(c);
         List<Integer> out = new ArrayList<>();
-        for (int hz : new int[]{120, 90, 60}) if (hz < panel) out.add(hz);
+        if (d != null && panel > 0) {
+            for (Display.Mode m : modes(d)) {
+                int hz = Math.round(m.getRefreshRate());
+                if (hz >= 60 && hz < panel && !out.contains(hz)) out.add(hz);
+            }
+        }
+        out.sort(Collections.reverseOrder());
         int[] caps = new int[out.size()];
         for (int i = 0; i < caps.length; i++) caps[i] = out.get(i);
         return caps;
