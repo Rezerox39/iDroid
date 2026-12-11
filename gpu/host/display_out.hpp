@@ -16,6 +16,7 @@
 #include <android/native_window.h>
 #include <media/NdkImageReader.h>
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -25,6 +26,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <set>
@@ -33,13 +35,26 @@
 
 #include "display_link.h"
 
+// The frame rate of the window the library presents through. ANativeWindow_setFrameRate is
+// Android 11's (API 30) and this host runs on older systems too, so it is looked up, not
+// linked. A window left without a rate can be paced at 60 Hz by SurfaceFlinger however fast
+// the panel is: on a 120 Hz phone that alone halves the frame rate the GPU's frames reach the
+// screen at. Returns 0 when the call is there and took the rate, -1 otherwise.
+inline int set_window_frame_rate(ANativeWindow* window, uint32_t hz) {
+  using SetFrameRate = int (*)(ANativeWindow*, float, int8_t);
+  static SetFrameRate set =
+      reinterpret_cast<SetFrameRate>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
+  if (!set || !window || hz == 0) return -1;
+  return set(window, static_cast<float>(hz), 0 /* ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT */);
+}
+
 class DisplayOut {
  public:
   // `say` writes a line of the host's log.
   explicit DisplayOut(void (*say)(const char* fmt, ...)) : say_(say) {}
 
-  bool start(uint32_t width, uint32_t height, const std::string& relay) {
-    width_ = width, height_ = height, relay_ = relay;
+  bool start(uint32_t width, uint32_t height, const std::string& relay, uint32_t refresh_hz) {
+    width_ = width, height_ = height, relay_ = relay, refresh_hz_ = refresh_hz;
     const uint64_t usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
     media_status_t r = AImageReader_newWithUsage(static_cast<int32_t>(width), static_cast<int32_t>(height),
                                                  AIMAGE_FORMAT_RGBA_8888, usage, kImages, &reader_);
@@ -55,6 +70,10 @@ class DisplayOut {
       say_("the display: the image reader has no window");
       return false;
     }
+    if (refresh_hz_ && set_window_frame_rate(window_, refresh_hz_) == 0)
+      say_("the display: the window asks the screen for %u Hz", refresh_hz_);
+    else if (refresh_hz_)
+      say_("the display: the window cannot ask for %u Hz; the screen keeps its own rate", refresh_hz_);
     std::thread([this] { link_loop(); }).detach();
     return true;
   }
@@ -211,6 +230,14 @@ class DisplayOut {
           if (showing != showing_) say_("the display: the app %s", showing ? "shows it" : "has no surface");
           if (!showing) forget_link();  // (its buffers stay known to it, but cost little to send again)
           showing_ = showing;
+        } else if (p.magic == kDisplayNeedBuffer) {
+          // The app evicted this handle from its slots: send it again with the buffer's next
+          // frame (display_link.h, "need"). Without this, that buffer is never shown again.
+          const uint64_t id = static_cast<uint64_t>(p.b) << 32 | p.a;
+          sent_.erase(id);
+          if (++needed_ <= 5)
+            say_("the display: the app asks again for a buffer (%llx); its next frame carries the handle",
+                 static_cast<unsigned long long>(id));
         }
       }
       {
@@ -235,6 +262,7 @@ class DisplayOut {
 
   void (*say_)(const char* fmt, ...);
   uint32_t width_ = 0, height_ = 0;
+  uint32_t refresh_hz_ = 0;
   std::string relay_;
   AImageReader* reader_ = nullptr;
   ANativeWindow* window_ = nullptr;
@@ -247,5 +275,5 @@ class DisplayOut {
   std::map<uint32_t, AImage*> held_;  // the frames the app has, by sequence
   uint32_t seq_ = 0;
   double since_ = 0;
-  uint32_t frames_ = 0, presented_ = 0, released_ = 0, dropped_ = 0, waited_ = 0, failures_ = 0;
+  uint32_t frames_ = 0, presented_ = 0, released_ = 0, dropped_ = 0, waited_ = 0, failures_ = 0, needed_ = 0;
 };

@@ -61,13 +61,14 @@ adb shell "sh $M/kill-fast.sh; host() { grep -q gpu-host /proc/\$1/cmdline 2>/de
 # one frame in seven took over 16 ms, one in twenty with the render passes, the same picture;
 # disabling backdrop compute similarly avoids heavy compute dispatch bursts on mobile GPUs.
 GPU="--gpu $SOCKET --gpu-not cameracaptured --guest-env CA_DISABLE_PRECOMPILED_PIPELINES=1 --guest-env CA_DISABLE_COMPRESSED_CG_IMAGES=1 --guest-env RB_DISABLE_GPU=1 --guest-env CA_DISABLE_COMPUTE_BLUR=1 --guest-env CA_DISABLE_BACKDROP_COMPUTE=1"
+HOST_REFRESH=
 if [ "${1:-}" = --sw ]; then GPU=; shift; fi
 # iOS draws as often as this device's screen refreshes at its fastest (REFRESH=60 for the
 # rate a phone of this model has): with the GPU, where a frame is cheap enough for it.
 if [ -n "$GPU" ]; then
     R=${REFRESH:-$(adb shell dumpsys display 2>/dev/null | grep -a -o 'supportedRefreshRates \[[^]]*' | head -1 |
         tr -c '0-9.\n' ' ' | tr ' ' '\n' | sort -n | tail -1 | cut -d. -f1)}
-    [ -n "$R" ] && [ "$R" -gt 60 ] && GPU="$GPU --refresh $R"
+    [ -n "$R" ] && [ "$R" -gt 60 ] && { GPU="$GPU --refresh $R"; HOST_REFRESH="--refresh $R"; }
 fi
 # The panel's pictures as the GPU's own buffers (kernel/display_link.h), where the app is
 # installed: its package carries the relay this user runs as the app's, found at each start of
@@ -80,7 +81,7 @@ P=$(pm path dev.idroid.panel | sed -n 's/^package://p' | head -1)
 exec run-as dev.idroid.panel "${P%/base.apk}/lib/arm64/libidroidrelay.so" "$1"
 RELAY
     adb push -q "$TMP/relay.sh" $M/relay.sh
-    DLINK="--display 'sh $M/relay.sh'"
+    DLINK="--display 'sh $M/relay.sh' $HOST_REFRESH"
 fi
 adb push -q "$REPO/build/android/ikernel" $D/ikernel
 if [ -n "$GPU" ]; then

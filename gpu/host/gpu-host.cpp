@@ -2973,6 +2973,7 @@ int main(int argc, char** argv) {
   const char* relay = nullptr;
   const char* driver = nullptr;
   uint32_t mode_width = 1170, mode_height = 2532;
+  uint32_t refresh_hz = 0;
   uint64_t surface_ram_mib = 1024;
   for (; arg < argc && argv[arg][0] == '-'; arg++) {
     if (!strcmp(argv[arg], "-v")) {
@@ -2982,6 +2983,9 @@ int main(int argc, char** argv) {
     } else if (!strcmp(argv[arg], "--mode") && arg + 1 < argc &&
                sscanf(argv[arg + 1], "%ux%u", &mode_width, &mode_height) == 2) {
       arg++;
+    } else if (!strcmp(argv[arg], "--refresh") && arg + 1 < argc) {
+      // The rate the display's window asks the screen for: the panel's, from the app.
+      refresh_hz = static_cast<uint32_t>(strtoul(argv[++arg], nullptr, 0));
     } else if (!strcmp(argv[arg], "--surface-ram") && arg + 1 < argc) {
       surface_ram_mib = strtoull(argv[++arg], nullptr, 0);
     } else if (!strcmp(argv[arg], "--trace")) {
@@ -3009,8 +3013,9 @@ int main(int argc, char** argv) {
   }
   if (argc - arg != 1) {
     fprintf(stderr,
-            "usage: gpu-host [-v] [--trace|--trace-draws] [--display RELAY [--mode WxH]] [--surface-ram MiB] [--no-batch] [--driver DIR] SOCKET\n"
+            "usage: gpu-host [-v] [--trace|--trace-draws] [--display RELAY [--mode WxH] [--refresh HZ]] [--surface-ram MiB] [--no-batch] [--driver DIR] SOCKET\n"
             "  SOCKET           \"@name\" is a socket in the abstract namespace\n"
+            "  --refresh HZ     the rate the display's window asks the screen for (the panel's; 0: its own)\n"
             "  --surface-ram N  the IOSurfaces' memory, which the GPU uses in place: N MiB (1024; 0: none,\n"
             "                   every surface is copied)\n"
             "  --trace          -v, and a line for each command buffer the GPU completed: when it ran, how\n"
@@ -3058,7 +3063,7 @@ int main(int argc, char** argv) {
   threads::install();
   static Host host;
   static DisplayOut display(say);
-  if (relay && !display.start(mode_width, mode_height, relay)) relay = nullptr;
+  if (relay && !display.start(mode_width, mode_height, relay, refresh_hz)) relay = nullptr;
   if (!host.start(relay ? &display : nullptr, surface_ram_mib << 20)) return 1;
   started.store(true);
   std::thread([dump_set] {
