@@ -242,6 +242,9 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // The frame rate cap may have changed in Settings since this window was made.
+        DeviceTuning.applyMaxRefresh(getWindow());
+        if (panel != null) panel.reapplyFrameRate();
         applyImmersiveMode();
     }
 
