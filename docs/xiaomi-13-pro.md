@@ -4,7 +4,7 @@ This branch targets the Xiaomi 13 Pro: `nuwa`, Snapdragon 8 Gen 2 (`SM8550`, `ka
 Adreno 740, a 1440 × 3200 LTPO panel at up to 120 Hz, 12 GB of RAM, HyperOS.
 
 It is an unofficial fork of [tiann/iDroid](https://github.com/tiann/iDroid), rebased on its
-`main` after the v0.4 release (`5d6d429`). It is not affiliated with or endorsed by the iDroid
+`main` at the v0.5 release (`45d4d35`). It is not affiliated with or endorsed by the iDroid
 authors, Apple or Xiaomi. The app name and package are upstream's; these releases are signed with
 a fork key, not the official one, so installing one over official iDroid requires uninstalling it
 first (which deletes its app data and firmware). Later builds from this fork install over each
@@ -13,8 +13,7 @@ it for your own phone; do not publish it under the iDroid name.
 
 ## Upstream since v0.4
 
-The base is upstream `main` after v0.4 (`5d6d429`), so the fixes main has and v0.4 lacks are
-here too:
+The base is upstream v0.5 (`45d4d35`), so the fixes main had after v0.4 are here too:
 
 - the panel's shape from the pictures the host draws (#375): a 1440 × 3200 phone is laid out
   at its own aspect instead of the iPhone's, with no black bands at the ends;
@@ -27,6 +26,14 @@ here too:
 - the disk sized to the phone's storage (#384), `"."`/`".."` lookups in a directory (#399),
   counter reads at EL0 for games timing frames (#332), a boot that says why it ended (#325,
   #347) and the audio period timestamp fix (#407).
+
+v0.5 (`45d4d35`) is the base now, so its own release work is here as well: haptics on the
+phone's motor (#448), the ring/silent switch following Android's ringer mode (#492), Home from
+Android's Back gesture (#281) and AssistiveTouch (#104), the refresh-rate request surviving
+surface changes (#71), the GPU fixes (#238, #121, #435, #434, #480), a buffer the host sends
+again keeping its handle (#483), `st_rdev` as Darwin's device number (#457), Mach deadlines on
+the emulated timebase (#158), the audio clock at the guest's rate (#447), xz-compressed AEA
+segments (#473), and the DNS answer fix (#485).
 
 v0.4's own work is present as well: the Camera app using the phone's cameras, the battery level
 and volume shared with Android, Android's time zone, the Weather and Calendar widgets and the

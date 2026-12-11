@@ -150,7 +150,7 @@ Want to build iDroid from source, inspect how it works, or contribute?
 
 ### This fork: Xiaomi 13 Pro
 
-This branch is an unofficial fork of upstream `main` after v0.4 (`5d6d429`) with a profile for
+This branch is an unofficial fork of upstream v0.5 (`45d4d35`) with a profile for
 the Xiaomi 13 Pro (`nuwa`, Snapdragon 8 Gen 2, Adreno 740, 120 Hz). It keeps v0.4's camera,
 battery, volume, time-zone, widget and frame overwrite fixes (with the camera daemon kept off
 the GPU, which otherwise freezes the Home Screen: upstream #370), carries main's panel-shape
