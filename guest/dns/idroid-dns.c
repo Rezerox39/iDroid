@@ -37,7 +37,7 @@ static size_t resolve(const char* host, uint32_t* addresses, size_t count) {
   size_t n = len / 4;
   if (n > count) n = count;
   memcpy(addresses, buf, n * 4);
-  return n && addresses[0] ? n : 0;
+  return n;  // 0.0.0.0 is an address: emptiness is a length of zero (#485)
 }
 
 // ---- com.apple.dnssd.service: Network.framework's XPC lookups ----
