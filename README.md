@@ -129,8 +129,9 @@ Want to build iDroid from source, inspect how it works, or contribute?
 
 This branch is an unofficial fork of v0.4 (`b3ab055`) with a profile for the Xiaomi 13 Pro
 (`nuwa`, Snapdragon 8 Gen 2, Adreno 740, 120 Hz). It keeps v0.4's camera, battery, volume,
-time-zone, widget and frame overwrite fixes, and adds: Turnip tried first on the Adreno 740,
-the panel's fastest mode from the first frame, the GPU host's window asking for the panel
+time-zone, widget and frame overwrite fixes (with the camera daemon kept off the GPU, which
+otherwise freezes the Home Screen: upstream #370), and adds: Turnip tried first on the Adreno
+740, the panel's fastest mode from the first frame, the GPU host's window asking for the panel
 rate, display buffer handles recoverable after eviction, and release fences off
 SurfaceFlinger's transaction thread. See [docs/xiaomi-13-pro.md](docs/xiaomi-13-pro.md).
 Releases from this fork keep upstream's name and package but are signed with a fork key, so

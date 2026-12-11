@@ -265,9 +265,14 @@ final class Gpu {
     private static List<String> options(Context c, File home) {
         List<String> o = new ArrayList<>();
         Collections.addAll(o, "--gpu", SOCKET);
-        File cameraProvider = new File(home, "root/System/Library/MediaCapture/ISP.mediacapture");
-        if (!cameraProvider.isFile())
-            Collections.addAll(o, "--gpu-not", "cameracaptured");
+        // v0.4's camera provider makes cameracaptured start at boot, before SpringBoard. With
+        // the GPU it compiles hundreds of video pipelines (526, compute) every second, and its
+        // pipeline storms overwhelm the host: the Home Screen stops taking touch (issue #370,
+        // also seen on SM8550/Adreno 740). scripts/boot-gpu.sh has always kept it off the
+        // accelerator for this reason; the app now does too, whether or not the provider is
+        // installed. The Camera app may then draw its preview on the processor or not at all;
+        // a usable Home Screen comes first.
+        Collections.addAll(o, "--gpu-not", "cameracaptured");
         Collections.addAll(o, "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",
                 "--guest-env", "RB_DISABLE_GPU=1",
