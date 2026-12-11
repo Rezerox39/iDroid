@@ -84,6 +84,14 @@ static void send_released(int fd, uint32_t seq) {
   send(fd, &p, sizeof p, MSG_NOSIGNAL);
 }
 
+// The app no longer holds this buffer's handle: the host sends it again with its next frame
+// (display_link.h, "need"). Without this the host's set of sent buffers and the app's cache
+// drift apart, and a buffer evicted from the app's slots is never shown again.
+static void send_need_buffer(int fd, uint64_t id) {
+  struct DisplayPacket p = {kDisplayNeedBuffer, (uint32_t)id, (uint32_t)(id >> 32), 0, 0};
+  send(fd, &p, sizeof p, MSG_NOSIGNAL);
+}
+
 static void send_showing(void) {  // g_lock held
   if (g_client < 0) return;
   struct DisplayPacket p = {kDisplayShowing, g_layer != NULL, 0, 0, 0};
@@ -96,23 +104,71 @@ struct Shown {
   uint32_t generation;
   uint32_t replaced_seq;
   int replaced;
+  int fence;            // the previous frame's release fence, waited for on the release thread
+  struct Shown* next;
   struct Layer* layer;  // held
 };
 
+// The release thread: on_complete runs on SurfaceFlinger's transaction thread, and waiting
+// there for a fence that signals at the next refresh holds back every later transaction's
+// callback (and, at 120 Hz, the frames behind it). One thread waits, in order, and tells the
+// host when each replaced frame is off the screen.
+static pthread_mutex_t g_release_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_release_cond = PTHREAD_COND_INITIALIZER;
+static struct Shown* g_release_head;
+static struct Shown* g_release_tail;
+static int g_release_started;  // guarded by g_lock
+
+static void release_enqueue(struct Shown* shown) {
+  shown->next = NULL;
+  pthread_mutex_lock(&g_release_lock);
+  if (g_release_tail) g_release_tail->next = shown; else g_release_head = shown;
+  g_release_tail = shown;
+  pthread_cond_signal(&g_release_cond);
+  pthread_mutex_unlock(&g_release_lock);
+}
+
+static void* release_main(void* arg) {
+  (void)arg;
+  for (;;) {
+    pthread_mutex_lock(&g_release_lock);
+    while (!g_release_head) pthread_cond_wait(&g_release_cond, &g_release_lock);
+    struct Shown* shown = g_release_head;
+    g_release_head = shown->next;
+    if (!g_release_head) g_release_tail = NULL;
+    pthread_mutex_unlock(&g_release_lock);
+    if (shown->fence >= 0) {
+      struct pollfd p = {shown->fence, POLLIN, 0};
+      poll(&p, 1, 1000);
+      close(shown->fence);
+    }
+    pthread_mutex_lock(&g_lock);
+    if (shown->replaced && shown->generation == g_generation && g_client >= 0)
+      send_released(g_client, shown->replaced_seq);
+    layer_drop(shown->layer);
+    pthread_mutex_unlock(&g_lock);
+    free(shown);
+  }
+  return NULL;
+}
+
+// Starts the release thread (g_lock held), once.
+static void start_release(void) {
+  if (g_release_started) return;
+  g_release_started = 1;
+  pthread_t t;
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+  pthread_create(&t, &attr, release_main, NULL);
+  pthread_attr_destroy(&attr);
+}
+
 static void on_complete(void* context, ASurfaceTransactionStats* stats) {
   struct Shown* shown = context;
-  int fence = ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, shown->layer->control);
-  if (fence >= 0) {
-    struct pollfd p = {fence, POLLIN, 0};
-    poll(&p, 1, 1000);
-    close(fence);
-  }
-  pthread_mutex_lock(&g_lock);
-  if (shown->replaced && shown->generation == g_generation && g_client >= 0)
-    send_released(g_client, shown->replaced_seq);
-  layer_drop(shown->layer);
-  pthread_mutex_unlock(&g_lock);
-  free(shown);
+  // The stats belong to the callback: take the fence here, wait for it off this thread.
+  shown->fence = ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, shown->layer->control);
+  release_enqueue(shown);
 }
 
 // Shows or hides the layer, and how much (g_lock held, g_layer there).
@@ -218,6 +274,7 @@ static void serve(int fd) {
         apply(b->buffer, b->width, b->height, fence, p.c);
       } else {
         if (fence >= 0) close(fence);
+        send_need_buffer(fd, id);
         send_released(fd, p.c);
       }
       pthread_mutex_unlock(&g_lock);
@@ -281,6 +338,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
   if (g_on_screen && g_client >= 0) send_released(g_client, g_on_screen_seq);
   g_on_screen = 0;
   send_showing();
+  start_release();
   if (!g_started) {
     g_started = 1;
     pthread_t t;
