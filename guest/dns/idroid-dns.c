@@ -344,13 +344,21 @@ static void serve(int fd) {
     uint8_t* body = malloc(h.datalen ? h.datalen : 1);
     if (!body) break;
     int errfd = -1;
-    if (read_body(fd, body, h.datalen, &errfd)) { free(body); break; }
+    if (read_body(fd, body, h.datalen, &errfd)) {
+      if (errfd >= 0) close(errfd);
+      free(body);
+      break;
+    }
     switch (h.op) {
       case op_addrinfo: handle_addrinfo(fd, &h, body, h.datalen); break;
       case op_query: handle_query(fd, &h, body, h.datalen); break;
       case op_getproperty: handle_getproperty(fd, body, h.datalen); break;
       case op_getpid: {
-        int32_t pid = 0;  // the client reads this as it is, in its own order
+        // deliver_request reads four bytes of result first, then DNSServiceGetPID reads the
+        // pid (in the client's own order); the pid is unknown here, so zero.
+        uint32_t result = 0;
+        int32_t pid = 0;
+        send_all(fd, &result, sizeof result);
         send_all(fd, &pid, sizeof pid);
         break;
       }
