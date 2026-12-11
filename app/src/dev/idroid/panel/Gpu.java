@@ -3,9 +3,7 @@
 package dev.idroid.panel;
 
 import android.content.Context;
-import android.hardware.display.DisplayManager;
 import android.util.Log;
-import android.view.Display;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -88,6 +86,10 @@ final class Gpu {
                 List<String> cmd = new ArrayList<>();
                 cmd.add(host.getPath());
                 cmd.addAll(driver(c, turnip));
+                // The window the library presents through asks the display for the panel's
+                // fastest rate at its size: on a 120 Hz phone a window left at its default
+                // 60 Hz is what makes the GPU's frames look half as smooth (DeviceTuning).
+                cmd.addAll(display(c));
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
                 if (flags.isEmpty()) cmd.add("-v"); else cmd.addAll(flags);
                 // The pictures are the guest's panel (--mode): the app lays the panel out by
@@ -166,10 +168,12 @@ final class Gpu {
 
     /**
      * The drivers to try, in order: false for the device's own, true for Turnip. Turnip only
-     * where the package carries it; first where the last host that took a device had it, with
-     * this package and this system (`home`'s record, stamped: an update of either can change
-     * which driver takes the device, the device's own first again then; none given: the device's
-     * own first).
+     * where the package carries it. An Adreno 740 is Turnip's case first, whatever the record
+     * says: its own driver is refused by metal2vulkan (no shaderInt64), so trying it first only
+     * spends seconds of the guide's probe and the boot. Every other device takes the driver
+     * that last took it first, with this package and this system (`home`'s record, stamped: an
+     * update of either can change which driver takes the device, the device's own first again
+     * then; none given: the device's own first).
      */
     private static List<Boolean> drivers(Context c, File home) {
         File libs = new File(c.getApplicationInfo().nativeLibraryDir);
@@ -177,9 +181,25 @@ final class Gpu {
         boolean last = carried && home != null
                 && Kernel.lines(new File(home, DRIVER)).equals(java.util.Arrays.asList("turnip", stamp(c)));
         List<Boolean> order = new ArrayList<>();
+        if (carried && DeviceTuning.isAdreno740()) {
+            order.add(true);
+            order.add(false);
+            return order;
+        }
         order.add(last);
         if (carried) order.add(!last);
         return order;
+    }
+
+    /**
+     * The host's display options: the rate its window asks the panel for. The library still
+     * paces presents by the guest, and PanelView follows iOS to a slower mode when it asks;
+     * this is what keeps the window's buffer queue from sitting at 60 Hz on a faster panel.
+     */
+    private static List<String> display(Context c) {
+        int hz = DeviceTuning.displayRefreshHz(c);
+        if (hz <= 0) return Collections.emptyList();
+        return java.util.Arrays.asList("--refresh", String.valueOf(hz));
     }
 
     /**
@@ -295,11 +315,9 @@ final class Gpu {
                 "--guest-env", "RB_DISABLE_GPU=1",
                 "--guest-env", "CA_DISABLE_COMPUTE_BLUR=1",
                 "--guest-env", "CA_DISABLE_BACKDROP_COMPUTE=1");
-        // iOS draws as often as this screen refreshes at its fastest.
-        float fastest = 0;
-        Display d = c.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
-        if (d != null) for (Display.Mode m : d.getSupportedModes()) fastest = Math.max(fastest, m.getRefreshRate());
-        if (Math.round(fastest) > 60) Collections.addAll(o, "--refresh", String.valueOf(Math.round(fastest)));
+        // iOS draws as often as this screen refreshes at its fastest, at the size it is in.
+        int hz = DeviceTuning.displayRefreshHz(c);
+        if (hz > 60) Collections.addAll(o, "--refresh", String.valueOf(hz));
         return o;
     }
 

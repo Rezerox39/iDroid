@@ -64,6 +64,9 @@ public final class MainActivity extends Activity {
         }
         BatteryLink.start(this);  // the phone's battery, for the iOS running here
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // The panel's fastest mode from the first frame, not from the first one iOS asks for:
+        // the boot animation is drawn at the panel's rate too (DeviceTuning.applyMaxRefresh).
+        DeviceTuning.applyMaxRefresh(getWindow());
         // The whole screen, under the system bars and around a camera cutout, as the
         // phone's own panel goes around its.
         if (Build.VERSION.SDK_INT >= 28) configureDisplayCutout();

@@ -33,6 +33,8 @@
     <string name="device_storage_low">可用 %1$s，需要 %2$s。请清理空间后重新检测。</string>
     <string name="device_storage_local">可用 %1$s：够从手机上的 IPSW 安装；在线下载需要 %2$s。</string>
     <string name="device_storage_installed">可用 %1$s（固件已安装）</string>
+    <string name="device_profile">设备适配</string>
+    <string name="device_profile_nuwa">小米 13 Pro（nuwa）：Adreno 740 通过 Turnip 绘制，屏幕 120 Hz。</string>
     <string name="device_unsupported">这台设备无法运行 iOS。</string>
 
     <string name="gpu_title">图形</string>
@@ -66,6 +68,7 @@
     <string name="battery_on">开启中：Android 可能在后台结束下载或 iOS</string>
     <string name="battery_allow">允许后台运行</string>
     <string name="vendor_hint">部分手机（小米、华为、OPPO、vivo 等）还需要在系统的应用设置中允许 iDroid 自启动和后台运行。</string>
+    <string name="hyperos_hint">HyperOS：在“设置 → 应用 → iDroid”中打开<b>自启动</b>，并把<b>省电策略</b>设为<b>无限制</b>；在最近任务中锁定 iDroid，避免被 HyperOS 清理。</string>
 
     <string name="firmware_title">iOS 固件</string>
     <string name="firmware_body">适用于 %3$s 的 %5$s %1$s（%2$s），来自 Apple 的服务器：只下载 iDroid 用到的部分，共 %4$s。</string>
