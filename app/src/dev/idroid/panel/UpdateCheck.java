@@ -24,14 +24,17 @@ import java.net.URL;
 import java.util.Locale;
 
 /**
- * New versions of the app: the project's latest release on GitHub (drafts and pre-releases
- * are not "latest"), compared with this one's version name. At a start (onLaunch) a newer one
- * is offered in a dialog, unless the user put it off (a day) or skipped it; the settings'
- * check (SettingsActivity) offers it always. The download is the release's APK, in the
- * browser: Android installs it over this one (same signing key).
+ * New versions of the app: the fork's latest release on GitHub (drafts and pre-releases are not
+ * "latest"), compared with this one's version name. At a start (onLaunch) a newer one is offered
+ * in a dialog, unless the user put it off (a day) or skipped it; the settings' check
+ * (SettingsActivity) offers it always. The download is the release's APK, in the browser:
+ * Android installs it over this one (same signing key).
+ *
+ * <p>This build is the Xiaomi 13 Pro fork, and its releases are the fork's: an official build
+ * is signed with another key and cannot install over this one, so it is never offered.
  */
 final class UpdateCheck {
-    static final String REPO = "tiann/iDroid";
+    static final String REPO = "Rezerox39/iDroid";
     private static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final String PREFS = "update", SKIPPED = "skipped", LATER = "later-version", LATER_UNTIL = "later-until";
     private static final long LATER_FOR = 24 * 3600 * 1000L;
@@ -238,9 +241,11 @@ final class UpdateCheck {
     }
 
     /**
-     * Versions compared by their numbers: "0.10" after "0.9", "1.0" the same as "1". What follows
-     * a "-" is not compared: a build after a tag (scripts/build-apk.sh: "0.2-3-gabc1234") is
-     * that tag's version, so the next release is offered to it and the same one is not.
+     * Versions compared by their numbers: "0.10" after "0.9", "1.0" the same as "1". A build
+     * after a tag (scripts/build-apk.sh: "0.2-3-gabc1234") is that tag's version, so the next
+     * release is offered to it and the same one is not. A fork release carries its own build
+     * number after the base ("0.4-nuwa.3"): two of those compare by it, so 0.4-nuwa.4 is
+     * offered to 0.4-nuwa.3, and a fork release is offered over its base ("0.3").
      */
     static int compare(String a, String b) {
         String[] x = release(a).split("[^0-9]+"), y = release(b).split("[^0-9]+");
@@ -249,7 +254,20 @@ final class UpdateCheck {
             long q = i < y.length && !y[i].isEmpty() ? Long.parseLong(y[i]) : 0;
             if (p != q) return p < q ? -1 : 1;
         }
+        int p = forkBuild(a), q = forkBuild(b);
+        if (p != q) return p < q ? -1 : 1;
         return 0;
+    }
+
+    /** The number in a "…-nuwa.N" suffix, or 0 for a version without one. */
+    private static int forkBuild(String version) {
+        int at = version.lastIndexOf("-nuwa.");
+        if (at < 0) return 0;
+        try {
+            return Integer.parseInt(version.substring(at + "-nuwa.".length()).trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static String release(String version) {
