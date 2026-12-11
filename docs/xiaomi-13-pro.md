@@ -4,25 +4,39 @@ This branch targets the Xiaomi 13 Pro: `nuwa`, Snapdragon 8 Gen 2 (`SM8550`, `ka
 Adreno 740, a 1440 × 3200 LTPO panel at up to 120 Hz, 12 GB of RAM, HyperOS.
 
 It is an unofficial fork of [tiann/iDroid](https://github.com/tiann/iDroid), rebased on its
-v0.4 release (`b3ab055`). It is not affiliated with or endorsed by the iDroid authors, Apple
-or Xiaomi. The app name and package are upstream's; these releases are signed with a fork key,
-not the official one, so installing one over official iDroid requires uninstalling it first
-(which deletes its app data and firmware). Later builds from this fork install over each
+`main` after the v0.4 release (`5d6d429`). It is not affiliated with or endorsed by the iDroid
+authors, Apple or Xiaomi. The app name and package are upstream's; these releases are signed with
+a fork key, not the official one, so installing one over official iDroid requires uninstalling it
+first (which deletes its app data and firmware). Later builds from this fork install over each
 other and keep the firmware. `TRADEMARKS.md` and `docs/building.md` cover distribution. Build
 it for your own phone; do not publish it under the iDroid name.
 
-## Upstream v0.4
+## Upstream since v0.4
 
-The base is upstream v0.4, so its work is present here too: the Camera app using the phone's
-cameras, the battery level and volume shared with Android, Android's time zone, the Weather
-and Calendar widgets and the wallpaper fix, the frame that Android still showed no longer
-being overwritten, and the built-in framebuffer reported as the main display (#313). v0.4
-also carries the Turnip path for the Adreno 740; this fork's changes sit on top of it and
-make that path the first one tried.
+The base is upstream `main` after v0.4 (`5d6d429`), so the fixes main has and v0.4 lacks are
+here too:
 
-The fork's display changes were re-checked against v0.4: `app/jni/display.c` and
-`gpu/host/display_out.hpp` did not change between the fork's previous base (`6a5c6c1`) and
-v0.4, so the buffer-handle recovery and the release-fence worker still apply unchanged.
+- the panel's shape from the pictures the host draws (#375): a 1440 × 3200 phone is laid out
+  at its own aspect instead of the iPhone's, with no black bands at the ends;
+- the two-plane blends drawn in the shader (#152), which is what left Safari's page black or
+  frozen in v0.4 (#113, #294);
+- two-plane YCbCr textures sampled as textures (#365);
+- motion sensors, device motion and screen rotation from Android's sensors (#205);
+- Turnip built without Mesa's Android extension filter (#396);
+- local (AF_UNIX) sockets for the guest and `lockdownd` keeping the device's name (#357);
+- the disk sized to the phone's storage (#384), `"."`/`".."` lookups in a directory (#399),
+  counter reads at EL0 for games timing frames (#332), a boot that says why it ended (#325,
+  #347) and the audio period timestamp fix (#407).
+
+v0.4's own work is present as well: the Camera app using the phone's cameras, the battery level
+and volume shared with Android, Android's time zone, the Weather and Calendar widgets and the
+wallpaper fix, and the built-in framebuffer reported as the main display (#313). v0.4 also
+carries the Turnip path for the Adreno 740; this fork's changes sit on top of it and make that
+path the first one tried.
+
+The fork's display changes were rebased onto main's `app/jni/display.c` and
+`gpu/host/display_out.hpp` after #375 changed both: the buffer-handle recovery, the release-fence
+worker and the window's frame rate still apply on top of the size snapshot #375 added.
 
 ## Why the Adreno 740 needs Turnip
 
@@ -41,13 +55,14 @@ probe and boot on a system driver that is known to be refused
 | Change | Where | Why it helps on this phone |
 | --- | --- | --- |
 | Turnip first on Adreno 740 | `app/src/.../DeviceTuning.java`, `Gpu.java` | Takes the GPU path without a failed driver probe first; the guide's GPU check answers in one host start, not two. |
-| Fastest refresh rate from the first frame | `DeviceTuning.applyMaxRefresh`, `MainActivity.java` | The app's boot animation and the first frames run at 120 Hz instead of the window's default 60 Hz until iOS reports a rate. |
+| Fastest refresh rate from the first frame | `DeviceTuning.applyMaxRefresh`, `FrameRate`, `MainActivity.java` | The app's boot animation and the first frames run at 120 Hz instead of the window's default 60 Hz until iOS reports a rate. |
+| A frame rate cap in Settings | `SettingsActivity.java` (Display › Frame rate), `FrameRate.java` | Holds iOS's own rate at 60, 90 or 120 Hz (or the panel's fastest). A cap costs frames, not correctness: the window and the guest are both held to it. Useful when the phone heats up or the battery matters more than 120 Hz. |
 | The GPU host's window asks for the panel rate | `Gpu.display`, `gpu/host/gpu-host.cpp` (`--refresh`), `display_out.hpp` | `ANativeWindow_setFrameRate` on the image reader's window keeps its buffer queue from being paced at 60 Hz on a 120 Hz panel. |
 | A buffer's handle can be recovered | `kernel/display_link.h` (`need`), `app/jni/display.c`, `display_out.hpp` | Previously, when the app's 16 handle slots evicted a buffer, the host still thought the app had it and never sent the handle again: that buffer stopped being shown until a reconnect. Now the app asks for it and the next frame carries it. |
 | Release fences off the transaction thread | `app/jni/display.c` | `on_complete` no longer blocks SurfaceFlinger's transaction thread for up to a second per frame waiting for the previous frame's release fence. At 120 Hz this removes a serialization point that showed up as stutter. |
 | HyperOS background guidance | `SetupActivity.java`, strings | Autostart, no battery restrictions and locking the recents entry, which HyperOS needs before iOS's processes survive in the background. |
 | The camera daemon stays off the GPU | `Gpu.java` (`--gpu-not cameracaptured`) | v0.4's camera provider starts `cameracaptured` at boot, before SpringBoard; with the GPU it compiles hundreds of video pipelines a second and the host stops taking touch (upstream #370). The developer boot script has always kept it off; the app now does too. |
-| Refresh rate chosen at the current resolution | `DeviceTuning.maxRefreshHz` | Some phones offer 120 Hz only at a lower resolution; asking iOS for 120 while the panel is at native 60 makes every frame late. |
+| Refresh rate chosen at the current resolution | `FrameRate.modes` | Some phones offer 120 Hz only at a lower resolution; asking iOS for 120 while the panel is at native 60 makes every frame late. The cap is one of the display's own modes at its current size for the same reason. |
 
 Nothing about the display path copies pixels: the GPU draws into Vulkan swapchain images, the
 images' `AHardwareBuffer`s go to the app, and the app sets them on its layer
@@ -66,6 +81,24 @@ This branch always passes `--gpu-not cameracaptured`, exactly as `scripts/boot-g
 has, so the daemon finds no accelerator. That restores the pre-v0.4 behaviour (the camera
 provider is still installed; its GPU work is not). Camera preview may be slower, fall back to
 the processor, or not draw; a responsive Home Screen is the priority for this device profile.
+
+## The SIM and calls
+
+iOS here has no baseband: the firmware's preparation drops the `baseband` node
+(`tools/fwprep/registry.go`) and disables `CommCenter` and the telephony daemons
+(`tools/fwprep/launchd.go`), so the guest boots as a Wi-Fi-only device. That is by design, not a
+setting. Calls, SMS and network registration need a modem iOS can talk to over Apple's baseband
+channel — USIM APDUs, registration, a two-way call audio path — and iDroid emulates none of it;
+Android does not expose its own modem or SIM to an app either. A "bridge" would have to be a
+virtual baseband with the real SIM behind it, which is a project of its own, not a patch.
+
+Data does work: the guest's sockets are Android's (`kernel/bsd_net.cpp`), so apps and Safari use
+whatever connection the phone has, Wi-Fi or mobile data. That is why the network can work while
+iOS still shows Wi-Fi off and no carrier (upstream #96, #235).
+
+How to live with it: keep the SIM in Android's Phone app for calls and SMS, and use iDroid for
+the rest. iOS cannot take over the SIM, and a UI stub that pretended otherwise would only
+report "No SIM" in a nicer font.
 
 ## Build
 
@@ -116,7 +149,9 @@ adb shell run-as dev.idroid.panel cat files/gpu-host.log | head -20
 ```
 
 `files/gpu-host.log` also prints a line a second with frames sent, presents, releases and
-drops while scrolling. `gpu/perf/drag.sh` measures the frame rate.
+drops while scrolling. `gpu/perf/drag.sh` measures the frame rate. With a cap chosen in
+Settings (Display › Frame rate), the host's line and iOS both follow it: 60, 90 or 120 Hz is
+what the window asks the panel for and what iOS is told.
 
 If scrolling shows diamond-shaped black dots, the firmware's system driver and Turnip
 disagree about `TP_UBWC_FLAG_HINT`; this fork keeps `TU_DEBUG=noubwc` (uncompressed), as

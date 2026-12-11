@@ -152,6 +152,12 @@ public final class SettingsActivity extends Activity {
                     getString(on ? R.string.settings_watch_charger_on : R.string.settings_watch_charger_off),
                     v -> { BatteryLink.setWatchOnCharger(this, !on); go(Page.MAIN); });
         }
+        // A panel faster than 60 Hz can be held down: the rows are useless on one that is not.
+        int panelHz = FrameRate.panelHz(this);
+        if (panelHz > 60) {
+            LinearLayout display = group(getString(R.string.settings_display));
+            row(display, getString(R.string.settings_frame_rate), frameRateDetail(panelHz), v -> pickFrameRate(panelHz));
+        }
         g = group(null);
         row(g, getString(R.string.settings_feedback), getString(R.string.settings_feedback_detail), v -> feedback());
         logsDetail = row(g, getString(R.string.settings_logs), getString(R.string.settings_logs_detail), v -> shareLogs());
@@ -159,6 +165,42 @@ public final class SettingsActivity extends Activity {
         g = group(null);
         row(g, getString(R.string.settings_about), null, v -> go(Page.ABOUT));
         row(g, getString(R.string.settings_licenses), null, v -> go(Page.LICENSES));
+    }
+
+    /** The frame rate row's second line: the cap, or the panel's fastest under "Automatic". */
+    private String frameRateDetail(int panelHz) {
+        int cap = FrameRate.cap(this);
+        return cap == FrameRate.AUTO
+                ? getString(R.string.settings_frame_rate_auto, panelHz)
+                : getString(R.string.settings_frame_rate_hz, cap);
+    }
+
+    /**
+     * The rates this panel offers at the size it is in now, and "Automatic" for its fastest.
+     * A choice holds iOS's own rate down too (FrameRate, PanelView.onRefreshRate) and takes
+     * effect on this window at once; the running system keeps its frame until iOS reports a
+     * rate again, which it does at the next start.
+     */
+    private void pickFrameRate(int panelHz) {
+        java.util.List<String> items = new java.util.ArrayList<>();
+        java.util.List<Integer> values = new java.util.ArrayList<>();
+        items.add(getString(R.string.settings_frame_rate_auto, panelHz));
+        values.add(FrameRate.AUTO);
+        for (int hz : FrameRate.caps(this)) {
+            items.add(getString(R.string.settings_frame_rate_hz, hz));
+            values.add(hz);
+        }
+        int now = values.indexOf(FrameRate.cap(this));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.settings_frame_rate)
+                .setSingleChoiceItems(items.toArray(new String[0]), Math.max(0, now), (dialog, which) -> {
+                    FrameRate.setCap(this, values.get(which));
+                    FrameRate.apply(getWindow(), this);
+                    dialog.dismiss();
+                    go(Page.MAIN);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     /**

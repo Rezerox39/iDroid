@@ -3,11 +3,8 @@
 package dev.idroid.panel;
 
 import android.content.Context;
-import android.hardware.display.DisplayManager;
 import android.os.Build;
-import android.view.Display;
 import android.view.Window;
-import android.view.WindowManager;
 
 import java.util.Locale;
 
@@ -54,58 +51,23 @@ final class DeviceTuning {
     }
 
     /**
-     * The panel's fastest refresh rate at the size the display is in now. Modes of another
-     * physical size are left out: a phone may offer 120 Hz only at a lower resolution, and
-     * asking iOS for that rate while the panel stays at native/60 makes every frame late or
-     * early. With no mode of this size, the fastest of any is the answer.
-     */
-    static float maxRefreshHz(Context c) {
-        DisplayManager dm = c.getSystemService(DisplayManager.class);
-        Display d = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
-        if (d == null) return 0;
-        Display.Mode now = d.getMode();
-        float same = 0, any = 0;
-        for (Display.Mode m : d.getSupportedModes()) {
-            any = Math.max(any, m.getRefreshRate());
-            if (now == null || (m.getPhysicalWidth() == now.getPhysicalWidth()
-                    && m.getPhysicalHeight() == now.getPhysicalHeight()))
-                same = Math.max(same, m.getRefreshRate());
-        }
-        return same > 0 ? same : any;
-    }
-
-    /**
-     * Asks the window for the panel's fastest mode at its current size, so that the app's own
-     * boot animation and the first frames are not held at 60 Hz until iOS reports a rate.
-     * PanelView.onRefreshRate still follows iOS down to a slower mode when it asks for one.
+     * Asks the window for the panel's fastest mode at its current size, or the one the frame
+     * rate cap allows (FrameRate), so that the app's own boot animation and the first frames
+     * are not held at 60 Hz until iOS reports a rate. PanelView.onRefreshRate still follows
+     * iOS down to a slower mode when it asks for one, under the same cap.
      */
     static void applyMaxRefresh(Window window) {
         if (window == null) return;
-        WindowManager wm = window.getWindowManager();
-        Display d = wm == null ? null : wm.getDefaultDisplay();
-        if (d == null) return;
-        Display.Mode now = d.getMode(), best = null;
-        for (Display.Mode m : d.getSupportedModes()) {
-            if (now != null && (m.getPhysicalWidth() != now.getPhysicalWidth()
-                    || m.getPhysicalHeight() != now.getPhysicalHeight()))
-                continue;
-            if (best == null || m.getRefreshRate() > best.getRefreshRate()) best = m;
-        }
-        if (best == null) return;
-        WindowManager.LayoutParams attrs = window.getAttributes();
-        if (attrs.preferredDisplayModeId == best.getModeId()) return;
-        attrs.preferredDisplayModeId = best.getModeId();
-        attrs.preferredRefreshRate = best.getRefreshRate();  // for a system that ignores the mode id
-        window.setAttributes(attrs);
+        FrameRate.apply(window, window.getContext());
     }
 
     /**
-     * The frame rate the GPU host's window asks the display for: the panel's fastest, as the
-     * app asks for it. 0 where it cannot be read (the host keeps its own default).
+     * The frame rate the GPU host's window asks the display for: the panel's fastest at its
+     * current size under the frame rate cap (FrameRate). 0 where it cannot be read (the host
+     * keeps its own default).
      */
     static int displayRefreshHz(Context c) {
-        float hz = maxRefreshHz(c);
-        return hz >= 60 ? Math.round(hz) : 0;
+        return FrameRate.hz(c);
     }
 
     private static String lower(String s) {

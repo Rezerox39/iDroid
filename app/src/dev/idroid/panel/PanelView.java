@@ -46,6 +46,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class PanelView extends SurfaceView implements SurfaceHolder.Callback, PanelLink.Listener {
     /** The panel's shape until the first frame says otherwise (iPhone14,7). */
     private volatile int requestedHz;
+    /** The rate iOS last reported, before the frame rate cap: what a new cap is applied to. */
+    private int guestHz;
     private final float defaultAspect;
     /**
      * A watch: its panel is small, as a watch's is, with round corners, in a case (WatchCase).
@@ -605,8 +607,13 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      */
     @Override
     public void onRefreshRate(int hz) {
-        requestedHz = hz;
-        DisplayLink.frameRate(this, hz);
+        // iOS draws at the rate it reports; a cap (FrameRate) holds that rate down to the
+        // mode the panel can keep, so a 120 Hz panel is not asked for 120 at 60, 90 or on
+        // battery when the choice says otherwise.
+        guestHz = hz;
+        final int rate = FrameRate.clamp(getContext(), hz);
+        requestedHz = rate;
+        DisplayLink.frameRate(this, rate);
         post(() -> {
             Display display = getDisplay();
             if (display == null || !(getContext() instanceof Activity)) return;
@@ -614,7 +621,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             for (Display.Mode m : display.getSupportedModes()) {
                 if (m.getPhysicalWidth() != now.getPhysicalWidth() || m.getPhysicalHeight() != now.getPhysicalHeight())
                     continue;
-                boolean enough = m.getRefreshRate() > hz - 1, bestEnough = best != null && best.getRefreshRate() > hz - 1;
+                boolean enough = m.getRefreshRate() > rate - 1, bestEnough = best != null && best.getRefreshRate() > rate - 1;
                 if (best == null || (enough && !bestEnough)
                         || (enough == bestEnough && (enough ? m.getRefreshRate() < best.getRefreshRate()
                                                             : m.getRefreshRate() > best.getRefreshRate())))
@@ -627,6 +634,15 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             attrs.preferredDisplayModeId = best.getModeId();
             window.setAttributes(attrs);
         });
+    }
+
+    /**
+     * Applies a new frame rate cap (FrameRate) to the rate iOS already reported, without
+     * waiting for it to report one again: called when the app comes back to the front, where
+     * Settings may have changed it. A no-op until iOS has said a rate.
+     */
+    void reapplyFrameRate() {
+        if (guestHz > 0) onRefreshRate(guestHz);
     }
 
     @Override
