@@ -46,12 +46,26 @@ probe and boot on a system driver that is known to be refused
 | A buffer's handle can be recovered | `kernel/display_link.h` (`need`), `app/jni/display.c`, `display_out.hpp` | Previously, when the app's 16 handle slots evicted a buffer, the host still thought the app had it and never sent the handle again: that buffer stopped being shown until a reconnect. Now the app asks for it and the next frame carries it. |
 | Release fences off the transaction thread | `app/jni/display.c` | `on_complete` no longer blocks SurfaceFlinger's transaction thread for up to a second per frame waiting for the previous frame's release fence. At 120 Hz this removes a serialization point that showed up as stutter. |
 | HyperOS background guidance | `SetupActivity.java`, strings | Autostart, no battery restrictions and locking the recents entry, which HyperOS needs before iOS's processes survive in the background. |
+| The camera daemon stays off the GPU | `Gpu.java` (`--gpu-not cameracaptured`) | v0.4's camera provider starts `cameracaptured` at boot, before SpringBoard; with the GPU it compiles hundreds of video pipelines a second and the host stops taking touch (upstream #370). The developer boot script has always kept it off; the app now does too. |
 | Refresh rate chosen at the current resolution | `DeviceTuning.maxRefreshHz` | Some phones offer 120 Hz only at a lower resolution; asking iOS for 120 while the panel is at native 60 makes every frame late. |
 
 Nothing about the display path copies pixels: the GPU draws into Vulkan swapchain images, the
 images' `AHardwareBuffer`s go to the app, and the app sets them on its layer
 (`gpu/host/display_out.hpp`, `app/jni/display.c`). The changes above are about pacing and
 lifetime, not about adding a copy.
+
+## v0.4's camera daemon and the frozen Home Screen
+
+v0.4 adds a camera provider, and the provider makes `cameracaptured` start at boot, before
+SpringBoard, even when Camera is never opened. With access to the GPU it creates hundreds of
+compute pipelines a second (`RGFX_CMD_COMPUTE_PIPELINE_CREATE`, submit type 526) and spends
+more host time than real time (upstream issue #370: 4,655 pipeline creations, 1.49× real time
+on one core). On SM8550 / Adreno 740 through Turnip the Home Screen then stops taking touch.
+
+This branch always passes `--gpu-not cameracaptured`, exactly as `scripts/boot-gpu.sh` always
+has, so the daemon finds no accelerator. That restores the pre-v0.4 behaviour (the camera
+provider is still installed; its GPU work is not). Camera preview may be slower, fall back to
+the processor, or not draw; a responsive Home Screen is the priority for this device profile.
 
 ## Build
 
