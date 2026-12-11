@@ -44,10 +44,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * keeps moving) the Home Screen is there.
  */
 final class PanelView extends SurfaceView implements SurfaceHolder.Callback, PanelLink.Listener {
+    /**
+     * The rate iOS last reported, before the frame rate cap: what a new cap is applied to.
+     * Never the capped rate, or a raised cap could not take effect until iOS reported again.
+     */
+    private volatile int guestHz;
     /** The panel's shape until the first frame says otherwise (iPhone14,7). */
-    private volatile int requestedHz;
-    /** The rate iOS last reported, before the frame rate cap: what a new cap is applied to. */
-    private int guestHz;
     private final float defaultAspect;
     /**
      * A watch: its panel is small, as a watch's is, with round corners, in a case (WatchCase).
@@ -182,8 +184,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        int hz = requestedHz;
-        if (hz > 0) onRefreshRate(hz);
+        reapplyFrameRate();
     }
 
     // ---- drawing ----
@@ -247,8 +248,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
         DisplayLink.surface(this, holder.getSurface());
         placeLayer();
-        int hz = requestedHz;
-        if (hz > 0) onRefreshRate(hz);
+        reapplyFrameRate();
         draw();
         keepMoving();
     }
@@ -612,7 +612,6 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         // battery when the choice says otherwise.
         guestHz = hz;
         final int rate = FrameRate.clamp(getContext(), hz);
-        requestedHz = rate;
         DisplayLink.frameRate(this, rate);
         post(() -> {
             Display display = getDisplay();
