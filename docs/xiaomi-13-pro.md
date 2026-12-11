@@ -84,10 +84,12 @@ guide ("Choose an IPSW"):
 /sdcard/Download/OpenCode/iDroid/iPhone14,7_27.2.1_24B156_Restore.ipsw
 ```
 
-The file is 11,435,790,353 bytes. The guide reads the members it needs from the file in
-place; with a local IPSW it asks for about 39 GB free instead of the 50 GB a download
-needs. The unpacked firmware lives in the app's `files/firmware/` and is kept across app
-updates; only uninstalling the app removes it.
+The file is 11,435,790,353 bytes and its SHA-256 is
+`ebff2c5b5f11cf3d77fae9e1e3d245548e46b741cfc39d121ba1f1e87f56f854` (the digest Apple's
+CDN reports for the object); a `.sha256` file sits beside it. The guide reads the members it
+needs from the file in place; with a local IPSW it asks for about 39 GB free instead of the
+50 GB a download needs. The unpacked firmware lives in the app's `files/firmware/` and is kept
+across app updates; only uninstalling the app removes it.
 
 ## Verify on the phone
 
