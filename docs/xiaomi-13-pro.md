@@ -63,6 +63,7 @@ probe and boot on a system driver that is known to be refused
 | HyperOS background guidance | `SetupActivity.java`, strings | Autostart, no battery restrictions and locking the recents entry, which HyperOS needs before iOS's processes survive in the background. |
 | The camera daemon stays off the GPU | `Gpu.java` (`--gpu-not cameracaptured`) | v0.4's camera provider starts `cameracaptured` at boot, before SpringBoard; with the GPU it compiles hundreds of video pipelines a second and the host stops taking touch (upstream #370). The developer boot script has always kept it off; the app now does too. |
 | Refresh rate chosen at the current resolution | `FrameRate.modes` | Some phones offer 120 Hz only at a lower resolution; asking iOS for 120 while the panel is at native 60 makes every frame late. The cap is one of the display's own modes at its current size for the same reason. |
+| `getaddrinfo` resolves through Android | `guest/dns/idroid-dns.c`, `tools/fwprep/launchd.go` | libc's resolver talks to mDNSResponder's `/var/run/mDNSResponder` socket, not to the XPC service `Network.framework` uses, and the guest gives mDNSResponder no DNS servers: app lookups failed with `EAI_NONAME` while `NSURLSession` worked (upstream #210). The DNS daemon now also serves that socket (as root, at boot) and answers A queries from Android's resolver; DNS-SD browse/register are refused. |
 
 Nothing about the display path copies pixels: the GPU draws into Vulkan swapchain images, the
 images' `AHardwareBuffer`s go to the app, and the app sets them on its layer

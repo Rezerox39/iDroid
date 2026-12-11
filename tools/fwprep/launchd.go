@@ -567,10 +567,16 @@ func ownJobs(root string, lds map[string]any) bool {
 	const service = "com.apple.dnssd.service"
 	_, err := os.Stat(filepath.Join(root, "usr/libexec/idroid-dns"))
 	if err == nil && services != nil {
+		// Root: the daemon also binds /var/run/mDNSResponder, which only root may create
+		// (the DNS-SD service alone would run as mobile). Run at boot: the socket must be
+		// there before a client's first getaddrinfo, and launchd starts a Mach service only
+		// when someone looks it up.
 		job := map[string]any{
 			"Label":            "dev.idroid.dns",
 			"ProgramArguments": []any{"/usr/libexec/idroid-dns"},
-			"UserName":         "mobile",
+			"UserName":         "root",
+			"RunAtLoad":        true,
+			"KeepAlive":        true,
 			"MachServices":     map[string]any{service: true},
 		}
 		changed = changed || services[service] != nil || !reflect.DeepEqual(lds[dnsJobKey], job)

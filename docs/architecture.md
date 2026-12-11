@@ -177,9 +177,14 @@ the app's network access:
 
 - Outbound access is enabled by default for every guest app and background service,
   including daemons started before an app is opened.
-- The optional `idroid-dns` daemon answers `Network.framework` address lookups through
-  Android's resolver (IPv4 only). `Network.framework` sees a single interface; network
-  changes are not signalled yet.
+- The optional `idroid-dns` daemon answers address lookups through Android's resolver
+  (IPv4 only): `Network.framework`'s XPC service (`com.apple.dnssd.service`), and the
+  `/var/run/mDNSResponder` control socket that libc's `getaddrinfo` speaks (mDNSResponder's
+  dnssd IPC protocol). The guest has no DNS configuration of its own, so mDNSResponder
+  cannot resolve anything there; the daemon takes its socket over and refuses DNS-SD
+  operations (browse, register), as there is no local network to browse. It runs as root
+  to bind the socket. `Network.framework` sees a single interface; network changes are not
+  signalled yet.
 - Listening sockets accept connections from the device itself only (loopback), so firmware
   services that bind every interface (`lockdownd`, remote pairing) are not exposed on the
   Android device's network.
