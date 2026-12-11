@@ -23,6 +23,9 @@
 //              draw into its buffer again.
 //   showing:   'IDSH', 1 or 0. Whether the app has a surface to show frames on: sent as the
 //              link begins and at each change. While it has none the host sends no frame.
+//   need:      'IDNB', id low, id high, 0, 0. The app no longer holds the buffer's handle (its
+//              slots are full and this one was evicted): the host sends the buffer again
+//              before that buffer's next frame. The frame that came without it is released.
 //
 // Plain C, so the app's native side, the relay and the host all include it.
 #pragma once
@@ -35,6 +38,7 @@ enum {
   kDisplayFrame = 0x52464449,     // 'IDFR'
   kDisplayReleased = 0x4c524449,  // 'IDRL'
   kDisplayShowing = 0x48534449,   // 'IDSH'
+  kDisplayNeedBuffer = 0x424e4449,  // 'IDNB'
 };
 
 struct DisplayPacket {

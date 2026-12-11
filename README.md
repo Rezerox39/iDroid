@@ -125,6 +125,15 @@ Want to build iDroid from source, inspect how it works, or contribute?
 | [KNOWN-ISSUES.md](KNOWN-ISSUES.md) | Known issues, device requirements, and GPU support status |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Licensing rules, DCO sign-off, and clean-room policy |
 
+### This fork: Xiaomi 13 Pro
+
+This branch is an unofficial fork with a profile for the Xiaomi 13 Pro (`nuwa`, Snapdragon
+8 Gen 2, Adreno 740, 120 Hz): Turnip is tried first on the Adreno 740, the panel's fastest mode
+is used from the first frame, the GPU host's window asks for the panel rate, display buffer
+handles are recoverable after eviction, and release fences no longer block SurfaceFlinger's
+transaction thread. See [docs/xiaomi-13-pro.md](docs/xiaomi-13-pro.md). Builds from this fork
+keep upstream's name and package, so change them before distributing (`TRADEMARKS.md`).
+
 ## Legal
 
 iDroid is an independent project, not affiliated with or endorsed by Apple or Google.

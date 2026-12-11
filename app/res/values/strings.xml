@@ -35,6 +35,8 @@
     <string name="device_storage_low">%1$s free: %2$s are needed. Free some space, then check again.</string>
     <string name="device_storage_local">%1$s free: enough to install from an IPSW on the phone. Downloading it needs %2$s.</string>
     <string name="device_storage_installed">%1$s free (the firmware is installed)</string>
+    <string name="device_profile">Device profile</string>
+    <string name="device_profile_nuwa">Xiaomi 13 Pro (nuwa): Adreno 740 through Turnip, at the panel\'s 120 Hz.</string>
     <string name="device_unsupported">This device cannot run iOS.</string>
 
     <string name="gpu_title">Graphics</string>
@@ -67,6 +69,7 @@
     <string name="battery_on">On: Android may stop the download or iOS in the background</string>
     <string name="battery_allow">Allow running in the background</string>
     <string name="vendor_hint">On some phones (Xiaomi, Huawei, OPPO, vivo…) also allow iDroid to auto-start and to run in the background in the system\'s app settings.</string>
+    <string name="hyperos_hint">HyperOS: in Settings → Apps → iDroid, turn on <b>Autostart</b> and set <b>Battery saver</b> to <b>No restrictions</b>; in the recents screen, lock iDroid so HyperOS does not clear it.</string>
 
     <string name="firmware_title">iOS firmware</string>
     <string name="firmware_body">iOS %1$s (%2$s) for %3$s, from Apple\'s servers: %4$s to download, only the parts iDroid uses.</string>

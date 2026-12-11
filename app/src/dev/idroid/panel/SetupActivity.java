@@ -224,6 +224,9 @@ public final class SetupActivity extends Activity {
             if (onlySpace) button(body, getString(R.string.retry), v -> render());
             else text(body, getString(R.string.device_unsupported), 16, RED);
         }
+        // A known device gets its tuning named, so a report says which one it ran with.
+        if (DeviceTuning.isXiaomi13Pro())
+            item(R.string.device_profile, getString(R.string.device_profile_nuwa), GREEN);
         next.setEnabled(ok);
     }
 
@@ -311,11 +314,15 @@ public final class SetupActivity extends Activity {
                 }
             });
         String vendor = Build.MANUFACTURER.toLowerCase(Locale.ROOT);
-        for (String m : new String[] {"xiaomi", "redmi", "huawei", "honor", "oppo", "vivo", "realme", "oneplus", "meizu"})
-            if (vendor.contains(m)) {
-                text(body, getString(R.string.vendor_hint), 13, GREY);
-                break;
-            }
+        if (DeviceTuning.isXiaomi()) {
+            text(body, getString(R.string.hyperos_hint), 13, AMBER);
+        } else {
+            for (String m : new String[] {"huawei", "honor", "oppo", "vivo", "realme", "oneplus", "meizu"})
+                if (vendor.contains(m)) {
+                    text(body, getString(R.string.vendor_hint), 13, GREY);
+                    break;
+                }
+        }
         next.setEnabled(p != Setup.Phantom.ON);
     }
 
